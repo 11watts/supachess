@@ -21,6 +21,7 @@ function specInput(): z.input<typeof variantSpecSchema> {
       extra: [],
     },
     customPieces: [],
+    startFen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
   };
 }
 
@@ -94,6 +95,7 @@ describe("compileVariantIni", () => {
         "rook = r",
         "queen = q",
         "king = k",
+        "startFen = rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
         "",
       ].join("\n"),
     );

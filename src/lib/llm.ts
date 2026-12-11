@@ -27,7 +27,7 @@ export const VARIANT_SYSTEM_PROMPT = `You are a chess variant designer. You inve
 - Board: files 4-12, ranks 4-10. If files or ranks differ from 8, startFen is MANDATORY and its dimensions must match exactly — without it the inherited 8x8 setup sits in a corner and new pieces never appear.
 - pieces: letter assignments for pawn, knight, bishop, rook, queen, king. "-" disables that piece (e.g. knight = "-" removes knights). pieces.extra is a list of { type, letter } pairs assigning a letter to an additional built-in piece type — the useful built-ins are archbishop (bishop+knight compound), chancellor (rook+knight compound), and amazon (queen+knight compound).
 - customPieces: novel pieces in Betza notation. Supported atoms: W (wazir, 1 orthogonal), F (ferz, 1 diagonal), D (dabbaba, leap 2 orthogonal), A (alfil, leap 2 diagonal), N (knight), and the sliders B, R, Q, K. Directional modifiers f/b/r/l/s/v, capture modifiers m (move-only) and c (capture-only) prefix a single atom, p = hopper (must jump exactly one piece), g = grasshopper (lands just past the jumped piece), n = lame leaper (cannot jump). Concatenate atoms to combine: NW = wazir + knight, FA = ferz + alfil. NOT supported: multi-leg/again moves, bent riders, rifle captures. A custom piece may reuse a standard letter to REDEFINE that piece's movement (e.g. queen letter "h" plus customPiece h:gQ makes queens grasshoppers). A custom letter not used by any standard piece introduces a new piece type — it must then appear in startFen.
-- startFen: standard FEN, rows separated by "/", numbers for empty squares (use "10" for a full empty rank on 10-wide boards), uppercase = White, lowercase = Black. REQUIRED whenever the board size or piece set differs from standard chess. When the board is larger than 8x8, lay both armies out for that board and place every extra/custom piece that is not merely a promotion choice. The position must be legal: one royal king per side (the king letter), pawns not on the first/last rank.
+- startFen: ALWAYS provide it (it is a required field). Standard FEN, rows separated by "/", numbers for empty squares (use "10" for a full empty rank on 10-wide boards), uppercase = White, lowercase = Black. For a normal 8x8 chess setup use exactly "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1" (use "-" instead of "KQkq" when castling is false). When the board is larger than 8x8, lay both armies out for that board and place every extra/custom piece that is not merely a promotion choice. The position must be legal: one royal king per side (the king letter), pawns not on the first/last rank.
 - promotion: pieceTypes lists promotion choice letters; regionWhite/regionBlack are required when promotion is present (use the back ranks: e.g. "*8" and "*1" on an 8-rank board, "*10"/"*1" on a 10-rank board). Only include promotion for non-standard promotion pieces or mandatory promotion.
 - drops: crazyhouse-style — captured pieces change color and can be dropped back. Best combined with parent "crazyhouse".
 - win: stalemateValue/checkmateValue change outcomes; extinctionPieceTypes (e.g. "k" alone = capture-the-king-only, or "q" = regicide-queen) ends the game when ALL listed types of a side are captured; checkCounting = win by giving check 3 times; flagPiece + flagRegions = king-of-the-hill style (reach the region to win).
@@ -76,7 +76,8 @@ Grasshopper queens (redefine a standard piece with a custom movement):
   "ranks": 8,
   "castling": true,
   "pieces": { "pawn": "p", "knight": "n", "bishop": "b", "rook": "r", "queen": "h", "king": "k", "extra": [] },
-  "customPieces": [{ "letter": "h", "betza": "gQ", "name": "Grasshopper" }]
+  "customPieces": [{ "letter": "h", "betza": "gQ", "name": "Grasshopper" }],
+  "startFen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
 }
 
 Drop chess (inherit crazyhouse, smaller board):
@@ -100,7 +101,8 @@ Regicide (win by capturing the enemy queen):
   "castling": true,
   "pieces": { "pawn": "p", "knight": "n", "bishop": "b", "rook": "r", "queen": "q", "king": "k", "extra": [] },
   "customPieces": [],
-  "win": { "extinctionPieceTypes": "q", "extinctionValue": "loss" }
+  "win": { "extinctionPieceTypes": "q", "extinctionValue": "loss" },
+  "startFen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
 }
 
 Pawns that can move up to 4 squares (redefine pawn movement, keep diagonal captures):
@@ -111,7 +113,8 @@ Pawns that can move up to 4 squares (redefine pawn movement, keep diagonal captu
   "ranks": 8,
   "castling": true,
   "pieces": { "pawn": "p", "knight": "n", "bishop": "b", "rook": "r", "queen": "q", "king": "k", "extra": [] },
-  "customPieces": [{ "letter": "p", "betza": "mfR4cfF", "name": "Charge Pawn" }]
+  "customPieces": [{ "letter": "p", "betza": "mfR4cfF", "name": "Charge Pawn" }],
+  "startFen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
 }
 
 Respond with ONLY the JSON object: { "description": "1-2 sentences pitching the variant to a player", "spec": { ... } }.`;

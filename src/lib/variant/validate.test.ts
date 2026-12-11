@@ -21,7 +21,13 @@ function specInput(): z.input<typeof variantSpecSchema> {
       extra: [],
     },
     customPieces: [],
+    startFen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
   };
+}
+
+/** Simulate a legacy/partial spec that predates the required startFen. */
+function withoutStartFen(s: VariantSpec): VariantSpec {
+  return { ...s, startFen: undefined } as unknown as VariantSpec;
 }
 
 function spec(
@@ -51,12 +57,14 @@ describe("boardDimsFromFen", () => {
 });
 
 describe("validateSpecStart", () => {
-  it("accepts plain chess with no startFen", () => {
+  it("accepts standard chess with a matching startFen", () => {
     expect(validateSpecStart(spec())).toEqual([]);
   });
 
   it("rejects a widened board with no startFen (the 'normal chess' bug)", () => {
-    const problems = validateSpecStart(spec({ files: 10, ranks: 10 }));
+    const problems = validateSpecStart(
+      withoutStartFen(spec({ files: 10, ranks: 10 })),
+    );
     expect(problems.length).toBeGreaterThan(0);
     expect(problems.join(" ")).toMatch(/startFen/);
     expect(problems.join(" ")).toMatch(/10x10/);

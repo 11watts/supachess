@@ -1,4 +1,5 @@
 import { generateText, Output } from "ai";
+import { z } from "zod";
 import type { FairyStockfish } from "ffish-es6";
 import { generationSchema, getModel, VARIANT_SYSTEM_PROMPT } from "@/lib/llm";
 import { compileVariantIni, variantSectionName } from "@/lib/variant/ini";
@@ -33,7 +34,7 @@ export async function generateValidVariant(
   let feedback: string | null = null;
 
   for (let attempt = 0; attempt < attempts; attempt++) {
-    let generated;
+    let generated: z.infer<typeof generationSchema>;
     try {
       const result = await generateText({
         model: getModel(),
@@ -60,7 +61,11 @@ export async function generateValidVariant(
 
     const startProblems = validateSpecStart(spec);
     if (startProblems.length > 0) {
-      feedback = startProblems.join(" ");
+      feedback =
+        `${startProblems.join(" ")} Your previous attempt had files=${spec.files}, ` +
+        `ranks=${spec.ranks}, startFen=${JSON.stringify(spec.startFen)}, ` +
+        `extra=${JSON.stringify(spec.pieces.extra)}, customPieces=${JSON.stringify(spec.customPieces)}. ` +
+        `Rewrite the spec with a correct startFen.`;
       continue;
     }
 

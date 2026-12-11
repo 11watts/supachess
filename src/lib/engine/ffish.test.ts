@@ -49,6 +49,7 @@ describe("ffish integration", () => {
         extra: [],
       },
       customPieces: [{ letter: "h", betza: "gQ", name: "Rhino" }],
+      startFen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
     });
     const ini = compileVariantIni(spec);
     const result = loadAndProbeVariant(ffish, ini, variantSectionName(spec.name));
@@ -101,6 +102,7 @@ describe("ffish integration", () => {
           extra: [],
         },
         customPieces: [],
+        startFen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
       }),
     );
     const result = loadAndProbeVariant(ffish, ini, "chess");

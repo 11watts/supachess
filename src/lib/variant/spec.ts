@@ -38,9 +38,11 @@ export const variantSpecSchema = z
     files: z.number().int().min(4).max(FAIRY_LIMITS.maxFiles),
     ranks: z.number().int().min(4).max(FAIRY_LIMITS.maxRanks),
     castling: z.boolean(),
-    // Full FEN for the initial position. Required when the pieces or board
-    // size differ from the parent's standard setup.
-    startFen: z.string().max(300).optional(),
+    // Full FEN for the initial position. REQUIRED: models reliably omit
+    // optional fields, and a widened board without an explicit position
+    // silently inherits the parent's 8x8 setup (the "normal chess" bug).
+    // Standard chess variants simply pass the standard start FEN.
+    startFen: z.string().min(1).max(300),
     pieces: z.object({
       pawn: pieceAssignment,
       knight: pieceAssignment,
