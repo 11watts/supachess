@@ -6,8 +6,9 @@ import { useEffect, useRef, useState } from "react";
 import { Chessground } from "chessgroundx/chessground.js";
 import type { Api } from "chessgroundx/api.js";
 import type * as cg from "chessgroundx/types.js";
-import type { Board, FairyStockfish } from "ffish-es6";
+import type { Board } from "ffish-es6";
 import { getFfish } from "@/lib/engine/ffish";
+import { startEngine, type Engine } from "@/lib/engine/stockfish";
 
 import "chessgroundx/assets/chessground.base.css";
 import "chessgroundx/assets/chessground.brown.css";
@@ -18,9 +19,15 @@ export interface ChessBoardProps {
   variant?: string;
   /** INI config defining `variant`, loaded before the board is created. */
   ini?: string;
+  /** Section name of the variant in `ini` (defaults to `variant`). */
+  iniSection?: string;
   /** Overrides the variant's standard start position. */
   startFen?: string;
   orientation?: cg.Color;
+  /** If set, the WASM engine plays this side and moves are automatic. */
+  engineSide?: cg.Color | null;
+  /** Engine search depth (plies). Higher = stronger + slower. */
+  depth?: number;
   /** Called after every legal move applied on the board (UCI string). */
   onMove?: (uci: string) => void;
 }
@@ -43,14 +50,19 @@ function uciDests(legalMoves: string): cg.Dests {
 export default function ChessBoard({
   variant = "chess",
   ini,
+  iniSection,
   startFen,
   orientation = "white",
+  engineSide = null,
+  depth = 10,
   onMove,
 }: ChessBoardProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const ffishRef = useRef<FairyStockfish | null>(null);
   const boardRef = useRef<Board | null>(null);
   const cgRef = useRef<Api | null>(null);
+  const engineRef = useRef<Engine | null>(null);
+  const startFenRef = useRef<string>("");
+  const engineThinking = useRef(false);
   const [status, setStatus] = useState("Loading rules engine…");
   const [error, setError] = useState<string | null>(null);
 
@@ -65,6 +77,7 @@ export default function ChessBoard({
       if (!b || !api) return;
 
       const turnColor: cg.Color = b.turn() ? "white" : "black";
+      const engineTurn = engineSide === turnColor;
       const lastMove = b
         .moveStack()
         .split(" ")
@@ -79,7 +92,7 @@ export default function ChessBoard({
           ? [lastMove.slice(0, 2) as cg.Key, lastMove.slice(2, 4) as cg.Key]
           : undefined,
         movable: {
-          color: turnColor,
+          color: engineTurn ? undefined : turnColor,
           dests: uciDests(b.legalMoves()),
         },
       });
@@ -88,13 +101,42 @@ export default function ChessBoard({
         const result = b.result();
         setStatus(
           result === "1-0"
-            ? "Checkmate — White wins"
+            ? "White wins"
             : result === "0-1"
-              ? "Checkmate — Black wins"
+              ? "Black wins"
               : "Game over — draw",
         );
       } else {
-        setStatus(`${turnColor === "white" ? "White" : "Black"} to move`);
+        setStatus(
+          engineTurn
+            ? "Engine is thinking…"
+            : `${turnColor === "white" ? "White" : "Black"} to move`,
+        );
+      }
+
+      void maybeEngineMove();
+    };
+
+    const maybeEngineMove = async () => {
+      const b = boardRef.current;
+      const engine = engineRef.current;
+      if (!b || !engine || !engineSide || engineThinking.current) return;
+      const turnColor: cg.Color = b.turn() ? "white" : "black";
+      if (turnColor !== engineSide || b.isGameOver()) return;
+
+      engineThinking.current = true;
+      try {
+        const moves = b.moveStack().split(" ").filter(Boolean);
+        const best = await engine.go(startFenRef.current, moves, depth);
+        if (cancelled) return;
+        if (!b.push(best)) {
+          setError(`engine proposed illegal move: ${best}`);
+          return;
+        }
+        onMove?.(best);
+        syncBoard();
+      } finally {
+        engineThinking.current = false;
       }
     };
 
@@ -102,11 +144,11 @@ export default function ChessBoard({
       try {
         const ffish = await getFfish();
         if (cancelled) return;
-        ffishRef.current = ffish;
         if (ini) ffish.loadVariantConfig(ini);
 
         board = new ffish.Board(variant, startFen);
         boardRef.current = board;
+        startFenRef.current = startFen ?? ffish.startingFen(variant);
 
         if (!containerRef.current || cancelled) return;
         cgApi = Chessground(containerRef.current, {
@@ -134,6 +176,20 @@ export default function ChessBoard({
           },
         });
         cgRef.current = cgApi;
+
+        if (engineSide) {
+          setStatus("Loading engine…");
+          const engine = await startEngine();
+          if (cancelled) {
+            engine.quit();
+            return;
+          }
+          engineRef.current = engine;
+          if (ini) engine.loadVariant(ini, iniSection ?? variant);
+          else engine.setVariant(variant);
+          await engine.newGame();
+        }
+
         syncBoard();
       } catch (e) {
         if (!cancelled) {
@@ -146,9 +202,11 @@ export default function ChessBoard({
       cancelled = true;
       cgApi?.destroy();
       board?.delete();
+      engineRef.current?.quit();
+      engineRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [variant, ini, startFen, orientation]);
+  }, [variant, ini, iniSection, startFen, orientation, engineSide, depth]);
 
   return (
     <div className="flex w-full flex-col items-center gap-3">
