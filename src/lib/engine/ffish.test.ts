@@ -35,6 +35,10 @@ describe("ffish integration", () => {
   it("accepts a compiled variant with a custom Betza piece", () => {
     const spec = variantSpecSchema.parse({
       name: "Rhino Chess",
+      parent: "chess",
+      files: 8,
+      ranks: 8,
+      castling: true,
       pieces: {
         pawn: "p",
         knight: "n",
@@ -42,7 +46,7 @@ describe("ffish integration", () => {
         rook: "r",
         queen: "h", // grasshopper-queen
         king: "k",
-        extra: {},
+        extra: [],
       },
       customPieces: [{ letter: "h", betza: "gQ", name: "Rhino" }],
     });
@@ -54,8 +58,10 @@ describe("ffish integration", () => {
   it("accepts a compiled 10x10 variant with extra built-in pieces", () => {
     const spec = variantSpecSchema.parse({
       name: "Wide Chess",
+      parent: "chess",
       files: 10,
       ranks: 10,
+      castling: true,
       pieces: {
         pawn: "p",
         knight: "n",
@@ -63,8 +69,12 @@ describe("ffish integration", () => {
         rook: "r",
         queen: "q",
         king: "k",
-        extra: { archbishop: "a", chancellor: "c" },
+        extra: [
+          { type: "archbishop", letter: "a" },
+          { type: "chancellor", letter: "c" },
+        ],
       },
+      customPieces: [],
       startFen:
         "rnabqkcbnr/pppppppppp/10/10/10/10/10/10/PPPPPPPPPP/RNABQKCBNR w KQkq - 0 1",
     });
@@ -74,7 +84,25 @@ describe("ffish integration", () => {
   });
 
   it("rejects a name that collides with a built-in variant", () => {
-    const ini = compileVariantIni(variantSpecSchema.parse({ name: "Chess" }));
+    const ini = compileVariantIni(
+      variantSpecSchema.parse({
+        name: "Chess",
+        parent: "chess",
+        files: 8,
+        ranks: 8,
+        castling: true,
+        pieces: {
+          pawn: "p",
+          knight: "n",
+          bishop: "b",
+          rook: "r",
+          queen: "q",
+          king: "k",
+          extra: [],
+        },
+        customPieces: [],
+      }),
+    );
     const result = loadAndProbeVariant(ffish, ini, "chess");
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toContain("collides");

@@ -36,7 +36,7 @@ export function compileVariantIni(spec: VariantSpec): string {
   lines.push(`rook = ${pieces.rook}`);
   lines.push(`queen = ${pieces.queen}`);
   lines.push(`king = ${pieces.king}`);
-  for (const [type, letter] of Object.entries(pieces.extra)) {
+  for (const { type, letter } of pieces.extra) {
     lines.push(`${type} = ${letter}`);
   }
 

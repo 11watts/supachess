@@ -24,38 +24,43 @@ const winValue = z.enum(["win", "loss", "draw"]);
  * The structured spec an LLM (or a human editor) produces. This is the
  * presentation-agnostic rule layer; compileVariantIni() turns it into a
  * Fairy-Stockfish INI config, and ffish.loadVariantConfig() validates it.
+ *
+ * NOTE: fields are deliberately REQUIRED rather than defaulted wherever the
+ * model can be guided by the prompt — structured-output providers (AWS-hosted
+ * Anthropic in particular) reject schemas with too many optional parameters
+ * (limit ~24). Optionality is reserved for genuinely conditional sections.
  */
 export const variantSpecSchema = z
   .object({
     name: z.string().min(1).max(40),
     // Built-in variant to inherit rules from. "none" starts from a bare board.
-    parent: z.string().min(1).max(40).default("chess"),
-    files: z.number().int().min(4).max(FAIRY_LIMITS.maxFiles).default(8),
-    ranks: z.number().int().min(4).max(FAIRY_LIMITS.maxRanks).default(8),
+    parent: z.string().min(1).max(40),
+    files: z.number().int().min(4).max(FAIRY_LIMITS.maxFiles),
+    ranks: z.number().int().min(4).max(FAIRY_LIMITS.maxRanks),
+    castling: z.boolean(),
     // Full FEN for the initial position. Required when the pieces or board
     // size differ from the parent's standard setup.
     startFen: z.string().max(300).optional(),
-    pieces: z
-      .object({
-        pawn: pieceAssignment.default("p"),
-        knight: pieceAssignment.default("n"),
-        bishop: pieceAssignment.default("b"),
-        rook: pieceAssignment.default("r"),
-        queen: pieceAssignment.default("q"),
-        king: pieceAssignment.default("k"),
-        // Built-in Fairy-Stockfish piece types beyond the standard six,
-        // e.g. { archbishop: "a", chancellor: "c", amazon: "m" }.
-        extra: z.record(z.string(), pieceAssignment).default({}),
-      })
-      .default({
-        pawn: "p",
-        knight: "n",
-        bishop: "b",
-        rook: "r",
-        queen: "q",
-        king: "k",
-        extra: {},
-      }),
+    pieces: z.object({
+      pawn: pieceAssignment,
+      knight: pieceAssignment,
+      bishop: pieceAssignment,
+      rook: pieceAssignment,
+      queen: pieceAssignment,
+      king: pieceAssignment,
+      // Built-in Fairy-Stockfish piece types beyond the standard six,
+      // e.g. [{ type: "archbishop", letter: "a" }]. (Array of pairs rather
+      // than a record: structured-output providers reject z.record's
+      // propertyNames JSON Schema.)
+      extra: z
+        .array(
+          z.object({
+            type: z.string().min(1).max(30),
+            letter: pieceAssignment,
+          }),
+        )
+        .max(20),
+    }),
     // Truly novel pieces defined with Betza movement notation, e.g.
     // { letter: "e", betza: "NW", name: "Elephant" }. Fairy-Stockfish
     // supports a subset of Betza (no multi-leg or bent-rider moves).
@@ -67,21 +72,20 @@ export const variantSpecSchema = z
           name: z.string().max(30).optional(),
         }),
       )
-      .max(FAIRY_LIMITS.maxCustomPieces)
-      .default([]),
+      .max(FAIRY_LIMITS.maxCustomPieces),
     promotion: z
       .object({
         // Piece letters a pawn may promote to, e.g. "qrbn" or "ac".
         pieceTypes: z.string().min(1).max(30),
-        regionWhite: region.optional(), // defaults to the last rank
-        regionBlack: region.optional(), // defaults to the first rank
-        mandatory: z.boolean().default(false),
+        regionWhite: region, // usually the last rank, e.g. "*8" (or "*10" on 10-rank boards)
+        regionBlack: region, // usually the first rank, "*1"
+        mandatory: z.boolean(),
       })
       .optional(),
     drops: z
       .object({
-        pieceDrops: z.boolean().default(true),
-        capturesToHand: z.boolean().default(true),
+        pieceDrops: z.boolean(),
+        capturesToHand: z.boolean(),
         dropRegionWhite: region.optional(),
         dropRegionBlack: region.optional(),
       })
@@ -101,7 +105,6 @@ export const variantSpecSchema = z
         flagRegionBlack: region.optional(),
       })
       .optional(),
-    castling: z.boolean().default(true),
   })
   .superRefine((spec, ctx) => {
     // Two built-in piece types may not share a letter (ambiguous). A custom
@@ -110,15 +113,18 @@ export const variantSpecSchema = z
     // h:gQ makes the queen a grasshopper). A custom letter matching no
     // built-in assignment introduces a new piece (via startFen).
     const builtinLetters = new Map<string, string>();
-    for (const [type, letter] of Object.entries({
-      pawn: spec.pieces.pawn,
-      knight: spec.pieces.knight,
-      bishop: spec.pieces.bishop,
-      rook: spec.pieces.rook,
-      queen: spec.pieces.queen,
-      king: spec.pieces.king,
-      ...spec.pieces.extra,
-    })) {
+    const assignments: [string, string][] = [
+      ["pawn", spec.pieces.pawn],
+      ["knight", spec.pieces.knight],
+      ["bishop", spec.pieces.bishop],
+      ["rook", spec.pieces.rook],
+      ["queen", spec.pieces.queen],
+      ["king", spec.pieces.king],
+      ...spec.pieces.extra.map(
+        (e): [string, string] => [e.type, e.letter],
+      ),
+    ];
+    for (const [type, letter] of assignments) {
       if (letter === "-") continue;
       const key = letter.toLowerCase();
       const existing = builtinLetters.get(key);

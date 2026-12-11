@@ -1,12 +1,33 @@
 import { describe, expect, it } from "vitest";
+import type { z } from "zod";
 import { compileVariantIni, variantSectionName } from "./ini";
 import { variantSpecSchema, type VariantSpec } from "./spec";
-import type { z } from "zod";
+
+/** A complete minimal spec input (all required fields present). */
+function specInput(): z.input<typeof variantSpecSchema> {
+  return {
+    name: "Test Variant",
+    parent: "chess",
+    files: 8,
+    ranks: 8,
+    castling: true,
+    pieces: {
+      pawn: "p",
+      knight: "n",
+      bishop: "b",
+      rook: "r",
+      queen: "q",
+      king: "k",
+      extra: [],
+    },
+    customPieces: [],
+  };
+}
 
 function spec(
   partial: Partial<z.input<typeof variantSpecSchema>> = {},
 ): VariantSpec {
-  return variantSpecSchema.parse({ name: "Test Variant", ...partial });
+  return variantSpecSchema.parse({ ...specInput(), ...partial });
 }
 
 describe("variantSectionName", () => {
@@ -17,26 +38,28 @@ describe("variantSectionName", () => {
 });
 
 describe("variantSpecSchema", () => {
-  it("applies chess defaults", () => {
+  it("requires the guided fields outright (lean schema, provider limits)", () => {
+    expect(variantSpecSchema.safeParse({ name: "Bare" }).success).toBe(false);
     const s = spec();
     expect(s.parent).toBe("chess");
     expect(s.files).toBe(8);
-    expect(s.ranks).toBe(8);
-    expect(s.castling).toBe(true);
     expect(s.pieces.king).toBe("k");
   });
 
   it("rejects duplicate piece letters", () => {
     const result = variantSpecSchema.safeParse({
-      name: "Clash",
-      pieces: { extra: { archbishop: "q" } }, // q is the queen's letter
+      ...specInput(),
+      pieces: {
+        ...specInput().pieces,
+        extra: [{ type: "archbishop", letter: "q" }], // q is the queen's letter
+      },
     });
     expect(result.success).toBe(false);
   });
 
   it("allows a custom piece to reuse a built-in letter (movement redefinition)", () => {
     const result = variantSpecSchema.safeParse({
-      name: "Grasshopper Knights",
+      ...specInput(),
       customPieces: [{ letter: "n", betza: "gQ" }], // n is the knight's letter
     });
     expect(result.success).toBe(true);
@@ -44,7 +67,7 @@ describe("variantSpecSchema", () => {
 
   it("rejects duplicate custom piece letters", () => {
     const result = variantSpecSchema.safeParse({
-      name: "Clash",
+      ...specInput(),
       customPieces: [
         { letter: "e", betza: "NW" },
         { letter: "e", betza: "AD" },
@@ -54,8 +77,8 @@ describe("variantSpecSchema", () => {
   });
 
   it("enforces Fairy-Stockfish board limits", () => {
-    expect(variantSpecSchema.safeParse({ name: "Big", files: 13 }).success).toBe(false);
-    expect(variantSpecSchema.safeParse({ name: "Big", ranks: 11 }).success).toBe(false);
+    expect(variantSpecSchema.safeParse({ ...specInput(), files: 13 }).success).toBe(false);
+    expect(variantSpecSchema.safeParse({ ...specInput(), ranks: 11 }).success).toBe(false);
   });
 });
 
@@ -88,7 +111,10 @@ describe("compileVariantIni", () => {
           rook: "r",
           queen: "q",
           king: "k",
-          extra: { archbishop: "a", chancellor: "c" },
+          extra: [
+            { type: "archbishop", letter: "a" },
+            { type: "chancellor", letter: "c" },
+          ],
         },
         startFen: "rnabqkcbnr/pppppppppp/10/10/10/10/PPPPPPPPPP/RNABQKCBNR w KQkq - 0 1",
       }),
@@ -116,14 +142,26 @@ describe("compileVariantIni", () => {
   });
 
   it("compiles crazyhouse-style drops", () => {
-    const ini = compileVariantIni(spec({ name: "Drops", drops: {} }));
+    const ini = compileVariantIni(
+      spec({ name: "Drops", drops: { pieceDrops: true, capturesToHand: true } }),
+    );
     expect(ini).toContain("pieceDrops = true");
     expect(ini).toContain("capturesToHand = true");
   });
 
-  it("defaults promotion regions from the board size", () => {
+  it("compiles promotion settings", () => {
     const ini = compileVariantIni(
-      spec({ name: "Grand", ranks: 10, files: 10, promotion: { pieceTypes: "qac", mandatory: false } }),
+      spec({
+        name: "Grand",
+        ranks: 10,
+        files: 10,
+        promotion: {
+          pieceTypes: "qac",
+          regionWhite: "*10",
+          regionBlack: "*1",
+          mandatory: false,
+        },
+      }),
     );
     expect(ini).toContain("promotionPieceTypes = qac");
     expect(ini).toContain("promotionRegionWhite = *10");
