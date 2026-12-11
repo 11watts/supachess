@@ -31,8 +31,12 @@ export function useUser() {
         await supabase.auth.signInAnonymously();
       if (!mounted) return;
       if (anonError) {
+        const keyProblem =
+          anonError.message.includes("secret") || anonError.message.includes("API key");
         setError(
-          `${anonError.message} — is "Anonymous sign-ins" enabled in your Supabase dashboard?`,
+          keyProblem
+            ? anonError.message
+            : `${anonError.message} — is "Anonymous sign-ins" enabled in your Supabase dashboard?`,
         );
       } else {
         setUser(anon.user);
