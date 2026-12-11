@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { Chessground } from "chessgroundx/chessground.js";
 import type { Api } from "chessgroundx/api.js";
 import type * as cg from "chessgroundx/types.js";
+import { ranks as CG_RANKS } from "chessgroundx/types.js";
 import type { Board } from "ffish-es6";
 import { getFfish } from "@/lib/engine/ffish";
 import { startEngine, type Engine } from "@/lib/engine/stockfish";
@@ -35,17 +36,37 @@ export interface ChessBoardProps {
   onMove?: (uci: string) => void;
 }
 
+// UCI squares use decimal ranks ("a10"), but chessgroundx keys use ONE
+// character per rank: 1-9 then ':', ';', … for 10, 11, … Mixing them up
+// silently corrupts every move touching rank 10 — a real bug on 10-rank
+// variants, not just a display quirk.
+const UCI_MOVE = /^([a-l])(\d+)([a-l])(\d+)([a-z]?)$/;
+
+function uciSquareToKey(file: string, rank: string): cg.Key {
+  return (file + CG_RANKS[parseInt(rank, 10) - 1]) as cg.Key;
+}
+
+function uciToCg(uci: string): { from: cg.Key; to: cg.Key } | null {
+  const m = uci.match(UCI_MOVE);
+  if (!m) return null;
+  return { from: uciSquareToKey(m[1], m[2]), to: uciSquareToKey(m[3], m[4]) };
+}
+
+function cgKeyToUci(key: cg.Key): string {
+  return `${key[0]}${CG_RANKS.indexOf(key[1] as (typeof CG_RANKS)[number]) + 1}`;
+}
+
 /** Parse ffish UCI legal moves ("e2e4 e7e8q N@f3 …") into chessground dests. */
 function uciDests(legalMoves: string): cg.Dests {
   const dests: cg.Dests = new Map();
   for (const mv of legalMoves.split(" ")) {
     if (!mv) continue;
     if (mv.includes("@")) continue; // drops come from pockets, not board squares
-    const orig = mv.slice(0, 2) as cg.Key;
-    const dest = mv.slice(2, 4) as cg.Key;
-    const list = dests.get(orig) ?? [];
-    if (!list.includes(dest)) list.push(dest);
-    dests.set(orig, list);
+    const parsed = uciToCg(mv);
+    if (!parsed) continue;
+    const list = dests.get(parsed.from) ?? [];
+    if (!list.includes(parsed.to)) list.push(parsed.to);
+    dests.set(parsed.from, list);
   }
   return dests;
 }
@@ -124,14 +145,15 @@ export default function ChessBoard({
         .split(" ")
         .filter(Boolean)
         .at(-1);
+      const lastMovePair = lastMove && !lastMove.includes("@")
+        ? uciToCg(lastMove)
+        : null;
 
       api.set({
         fen: b.fen(),
         turnColor,
         check: b.isCheck() ? turnColor : false,
-        lastMove: lastMove && !lastMove.includes("@")
-          ? [lastMove.slice(0, 2) as cg.Key, lastMove.slice(2, 4) as cg.Key]
-          : undefined,
+        lastMove: lastMovePair ? [lastMovePair.from, lastMovePair.to] : undefined,
         movable: {
           color: engineTurn ? undefined : turnColor,
           dests: uciDests(b.legalMoves()),
@@ -214,10 +236,12 @@ export default function ChessBoard({
               after: (orig, dest) => {
                 const b = boardRef.current;
                 if (!b) return;
+                const from = cgKeyToUci(orig);
+                const to = cgKeyToUci(dest);
                 const candidates = b
                   .legalMoves()
                   .split(" ")
-                  .filter((m) => m.startsWith(`${orig}${dest}`));
+                  .filter((m) => m.startsWith(`${from}${to}`));
                 if (candidates.length === 0) return;
                 // Promotion choice UI is a TODO; auto-queen for now.
                 const uci = candidates.find((m) => m.endsWith("q")) ?? candidates[0];

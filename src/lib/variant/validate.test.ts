@@ -94,6 +94,45 @@ describe("validateSpecStart", () => {
     expect(problems).toEqual([]);
   });
 
+  it("rejects a lopsided back rank (army pushed to one side)", () => {
+    const problems = validateSpecStart(
+      spec({
+        files: 10,
+        ranks: 10,
+        pieces: {
+          ...specInput().pieces,
+        },
+        startFen:
+          "rnbqkbnr2/pppppppppp/10/10/10/10/10/10/PPPPPPPPPP/RNBQKBNR2 w KQkq - 0 1",
+      }),
+    );
+    expect(problems.join(" ")).toMatch(/lopsided/);
+  });
+
+  it("rejects pawns that do not line up with the back rank", () => {
+    const problems = validateSpecStart(
+      spec({
+        files: 10,
+        ranks: 10,
+        startFen:
+          "1rnbqkbnr1/pppppppppp/10/10/10/10/10/10/PPPPPPPPPP/1RNBQKBNR1 w - - 0 1",
+      }),
+    );
+    expect(problems.join(" ")).toMatch(/line up/);
+  });
+
+  it("accepts a centered army with matching pawn files on a 10x10 board", () => {
+    const problems = validateSpecStart(
+      spec({
+        files: 10,
+        ranks: 10,
+        startFen:
+          "1rnbqkbnr1/1pppppppp1/10/10/10/10/10/10/1PPPPPPPP1/1RNBQKBNR1 w - - 0 1",
+      }),
+    );
+    expect(problems).toEqual([]);
+  });
+
   it("rejects a new piece that is neither placed nor promotable", () => {
     const problems = validateSpecStart(
       spec({

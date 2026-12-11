@@ -53,4 +53,16 @@ describe.skipIf(!RUN)("LLM pipeline integration (hits OpenRouter)", () => {
       }
     }
   }, 180_000);
+
+  it("produces a visually sane 10x10 layout when no new pieces are requested", async () => {
+    const result = await generateValidVariant(
+      ffish,
+      "a 10x10 grand chess variant where the queen can only move up to 2 squares",
+    );
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      console.log("Variant:", result.variant.spec.name, "\n" + result.variant.ini);
+      expect(result.variant.spec.startFen).toBeTruthy();
+    }
+  }, 180_000);
 });
