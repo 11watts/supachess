@@ -12,7 +12,9 @@ import { startEngine, type Engine } from "@/lib/engine/stockfish";
 
 import "chessgroundx/assets/chessground.base.css";
 import "chessgroundx/assets/chessground.brown.css";
-import "chessgroundx/assets/chessground.cburnett.css";
+// Local copy of the bundled cburnett piece set with selectors rewritten to
+// chessgroundx's letter-role classes (piece.p-piece, not piece.pawn).
+import "./cburnett.css";
 
 export interface ChessBoardProps {
   /** ffish variant name (built-in or one defined by `ini`). */
@@ -47,6 +49,64 @@ function uciDests(legalMoves: string): cg.Dests {
   return dests;
 }
 
+/** Board dimensions from the piece-placement part of a FEN. */
+function boardDimsFromFen(fen: string): { files: number; ranks: number } {
+  const board = fen.split(" ")[0].replace(/\[.*\]/, "");
+  const rows = board.split("/");
+  let files = 0;
+  let digits = "";
+  for (const ch of rows[0]) {
+    if (/\d/.test(ch)) {
+      digits += ch;
+    } else {
+      if (digits) {
+        files += parseInt(digits, 10);
+        digits = "";
+      }
+      if (!"+~|".includes(ch)) files += 1; // skip promoted/promotion markers
+    }
+  }
+  if (digits) files += parseInt(digits, 10);
+  return { files, ranks: rows.length };
+}
+
+const STANDARD_LETTERS = new Set(["p", "n", "b", "r", "q", "k"]);
+
+/** Simple generated glyph for a non-standard piece letter. */
+function letterGlyph(letter: string, white: boolean): string {
+  const fill = white ? "#f8f8f8" : "#3a3a3a";
+  const text = white ? "#1a1a1a" : "#f8f8f8";
+  const svg =
+    `<svg xmlns='http://www.w3.org/2000/svg' width='45' height='45'>` +
+    `<circle cx='22.5' cy='22.5' r='19' fill='${fill}' stroke='${text}' stroke-width='1.5'/>` +
+    `<text x='22.5' y='30' font-family='sans-serif' font-size='20' font-weight='bold' ` +
+    `text-anchor='middle' fill='${text}'>${letter.toUpperCase()}</text></svg>`;
+  return `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}")`;
+}
+
+/** Inject CSS glyphs for any piece letters cburnett doesn't cover. */
+function ensureCustomGlyphs(fen: string) {
+  const letters = new Set<string>();
+  for (const ch of fen.split(" ")[0]) {
+    if (/[a-zA-Z]/.test(ch)) letters.add(ch.toLowerCase());
+  }
+  const rules: string[] = [];
+  for (const letter of letters) {
+    if (STANDARD_LETTERS.has(letter)) continue;
+    rules.push(`.cg-wrap piece.${letter}-piece.white { background-image: ${letterGlyph(letter, true)}; }`);
+    rules.push(`.cg-wrap piece.${letter}-piece.black { background-image: ${letterGlyph(letter, false)}; }`);
+  }
+  if (rules.length === 0) return;
+  const id = "custom-piece-glyphs";
+  let style = document.getElementById(id) as HTMLStyleElement | null;
+  if (!style) {
+    style = document.createElement("style");
+    style.id = id;
+    document.head.appendChild(style);
+  }
+  style.textContent = rules.join("\n");
+}
+
 export default function ChessBoard({
   variant = "chess",
   ini,
@@ -63,6 +123,7 @@ export default function ChessBoard({
   const engineRef = useRef<Engine | null>(null);
   const startFenRef = useRef<string>("");
   const engineThinking = useRef(false);
+  const [dims, setDims] = useState({ files: 8, ranks: 8 });
   const [status, setStatus] = useState("Loading rules engine…");
   const [error, setError] = useState<string | null>(null);
 
@@ -146,12 +207,20 @@ export default function ChessBoard({
         if (cancelled) return;
         if (ini) ffish.loadVariantConfig(ini);
 
-        board = new ffish.Board(variant, startFen);
+        // NOTE: embind optional args must be OMITTED, not passed as undefined.
+        board = startFen
+          ? new ffish.Board(variant, startFen)
+          : new ffish.Board(variant);
         boardRef.current = board;
         startFenRef.current = startFen ?? ffish.startingFen(variant);
 
+        const d = boardDimsFromFen(startFenRef.current);
+        setDims(d);
+        ensureCustomGlyphs(startFenRef.current);
+
         if (!containerRef.current || cancelled) return;
         cgApi = Chessground(containerRef.current, {
+          dimensions: { width: d.files, height: d.ranks },
           orientation,
           coordinates: true,
           movable: {
@@ -212,7 +281,8 @@ export default function ChessBoard({
     <div className="flex w-full flex-col items-center gap-3">
       <div
         ref={containerRef}
-        className="aspect-square w-full max-w-[560px]"
+        className="w-full max-w-[560px]"
+        style={{ aspectRatio: `${dims.files}/${dims.ranks}` }}
         data-testid="chess-board"
       />
       <p className="text-sm text-neutral-500">
