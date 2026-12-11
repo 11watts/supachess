@@ -31,6 +31,8 @@ export const VARIANT_SYSTEM_PROMPT = `You are a chess variant designer. You inve
 - promotion: pieceTypes lists promotion choice letters; regionWhite/regionBlack are required when promotion is present (use the back ranks: e.g. "*8" and "*1" on an 8-rank board, "*10"/"*1" on a 10-rank board). Only include promotion for non-standard promotion pieces or mandatory promotion.
 - drops: crazyhouse-style — captured pieces change color and can be dropped back. Best combined with parent "crazyhouse".
 - win: stalemateValue/checkmateValue change outcomes; extinctionPieceTypes (e.g. "k" alone = capture-the-king-only, or "q" = regicide-queen) ends the game when ALL listed types of a side are captured; checkCounting = win by giving check 3 times; flagPiece + flagRegions = king-of-the-hill style (reach the region to win).
+- CAPTURE SEPARATION: a bare movement atom removes capturing entirely — fD means "moves exactly 2 forward but can NEVER capture". For pawn-like pieces always separate move and capture per atom with m (move-only) / c (capture-only): a standard pawn is roughly mfWcfF; "pawn moves up to N squares" = mfR<N>cfF (e.g. mfR4cfF = moves 1-4 forward, captures diagonally 1). Range sliders R<N>/B<N> limit sliding distance. A redefined pawn keeps promotion but loses its initial double-step and en passant.
+- MATCH THE REQUEST TO THE ENCODING: D = exactly 2 squares, R4 = up to 4 squares, R2 = up to 2 squares. If the user asks for N squares, do not ship a different number — and make sure the description matches the Betza you actually wrote.
 - parent: inherit rules from a built-in variant ("chess", "crazyhouse", "atomic", "kingofthehill", "3check", "antichess"…). Default "chess". Use "none" only for radically different games.
 - name: a short original name for the variant (never "chess" or another well-known variant name).
 
@@ -87,6 +89,17 @@ Regicide (win by capturing the enemy queen):
   "pieces": { "pawn": "p", "knight": "n", "bishop": "b", "rook": "r", "queen": "q", "king": "k", "extra": [] },
   "customPieces": [],
   "win": { "extinctionPieceTypes": "q", "extinctionValue": "loss" }
+}
+
+Pawns that can move up to 4 squares (redefine pawn movement, keep diagonal captures):
+{
+  "name": "Charge Pawns",
+  "parent": "chess",
+  "files": 8,
+  "ranks": 8,
+  "castling": true,
+  "pieces": { "pawn": "p", "knight": "n", "bishop": "b", "rook": "r", "queen": "q", "king": "k", "extra": [] },
+  "customPieces": [{ "letter": "p", "betza": "mfR4cfF", "name": "Charge Pawn" }]
 }
 
 Respond with ONLY the JSON object: { "description": "1-2 sentences pitching the variant to a player", "spec": { ... } }.`;

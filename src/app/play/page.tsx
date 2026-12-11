@@ -32,7 +32,18 @@ interface VariantRow {
   name: string;
   description: string | null;
   ini: string;
-  spec: { drops?: unknown } | null;
+  spec: {
+    drops?: unknown;
+    parent?: string;
+    customPieces?: { letter: string; betza: string; name?: string }[];
+    win?: {
+      extinctionPieceTypes?: string;
+      checkCounting?: boolean;
+      flagPiece?: string;
+      stalemateValue?: string;
+      checkmateValue?: string;
+    };
+  } | null;
 }
 
 type Selection =
@@ -116,6 +127,25 @@ function PlayInner() {
     <main className="mx-auto flex min-h-screen max-w-3xl flex-col items-center gap-5 p-8">
       <h1 className="text-2xl font-bold">{title}</h1>
       {subtitle && <p className="text-center text-neutral-500">{subtitle}</p>}
+      {selection.kind === "db" && selection.row.spec && (
+        <div className="rounded-lg border border-neutral-200 px-4 py-2 text-center text-xs text-neutral-500 dark:border-neutral-700">
+          <span className="font-medium">Custom rules active</span>
+          {selection.row.spec.parent && selection.row.spec.parent !== "chess" && (
+            <span> · based on {selection.row.spec.parent}</span>
+          )}
+          {(selection.row.spec.customPieces ?? []).map((cp) => (
+            <span key={cp.letter}>
+              {" "}
+              · {cp.name ?? "custom piece"} ({cp.letter}: {cp.betza})
+            </span>
+          ))}
+          {selection.row.spec.win?.extinctionPieceTypes && (
+            <span> · extinction: {selection.row.spec.win.extinctionPieceTypes}</span>
+          )}
+          {selection.row.spec.win?.checkCounting && <span> · win by checks</span>}
+          {selection.row.spec.win?.flagPiece && <span> · king of the hill</span>}
+        </div>
+      )}
 
       <div className="flex w-full max-w-[560px] flex-col gap-2">
         <label className="text-sm font-medium text-neutral-500">
