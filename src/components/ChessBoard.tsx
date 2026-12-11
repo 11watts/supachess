@@ -9,6 +9,7 @@ import type * as cg from "chessgroundx/types.js";
 import type { Board } from "ffish-es6";
 import { getFfish } from "@/lib/engine/ffish";
 import { startEngine, type Engine } from "@/lib/engine/stockfish";
+import { boardDimsFromFen } from "@/lib/variant/fen";
 
 import "chessgroundx/assets/chessground.base.css";
 import "chessgroundx/assets/chessground.brown.css";
@@ -47,27 +48,6 @@ function uciDests(legalMoves: string): cg.Dests {
     dests.set(orig, list);
   }
   return dests;
-}
-
-/** Board dimensions from the piece-placement part of a FEN. */
-function boardDimsFromFen(fen: string): { files: number; ranks: number } {
-  const board = fen.split(" ")[0].replace(/\[.*\]/, "");
-  const rows = board.split("/");
-  let files = 0;
-  let digits = "";
-  for (const ch of rows[0]) {
-    if (/\d/.test(ch)) {
-      digits += ch;
-    } else {
-      if (digits) {
-        files += parseInt(digits, 10);
-        digits = "";
-      }
-      if (!"+~|".includes(ch)) files += 1; // skip promoted/promotion markers
-    }
-  }
-  if (digits) files += parseInt(digits, 10);
-  return { files, ranks: rows.length };
 }
 
 const STANDARD_LETTERS = new Set(["p", "n", "b", "r", "q", "k"]);
@@ -212,7 +192,11 @@ export default function ChessBoard({
           ? new ffish.Board(variant, startFen)
           : new ffish.Board(variant);
         boardRef.current = board;
-        startFenRef.current = startFen ?? ffish.startingFen(variant);
+        // Use the board's ACTUAL FEN, not ffish.startingFen(variant): for a
+        // variant that only widens the board, startingFen() still returns the
+        // parent's 8x8 position — which crops the render and feeds the engine
+        // the wrong starting position.
+        startFenRef.current = board.fen();
 
         const d = boardDimsFromFen(startFenRef.current);
         setDims(d);
@@ -285,7 +269,7 @@ export default function ChessBoard({
         style={{ aspectRatio: `${dims.files}/${dims.ranks}` }}
         data-testid="chess-board"
       />
-      <p className="text-sm text-neutral-500">
+      <p className="text-sm text-zinc-400">
         {error ? `Failed to load board: ${error}` : status}
       </p>
     </div>

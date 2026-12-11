@@ -1,17 +1,17 @@
 // Opt-in integration test for the full creator pipeline: real LLM call via
-// OpenRouter -> spec -> INI -> engine validation. Costs a small amount of
-// money per run, so it only runs when explicitly enabled:
+// OpenRouter -> spec -> INI -> start-position checks -> engine validation,
+// including the self-correction retry the route uses. Costs a small amount
+// of money per run, so it only runs when explicitly enabled:
 //
 //   RUN_LLM_TESTS=1 npx vitest run pipeline.int
 //
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { beforeAll, describe, expect, it } from "vitest";
-import { generateText, Output } from "ai";
 import type { FairyStockfish } from "ffish-es6";
-import { generationSchema, getModel, VARIANT_SYSTEM_PROMPT } from "@/lib/llm";
-import { compileVariantIni, variantSectionName } from "@/lib/variant/ini";
-import { createFfish, loadAndProbeVariant } from "@/lib/engine/ffish";
+import { boardDimsFromFen } from "@/lib/variant/fen";
+import { generateValidVariant } from "@/lib/variant/generate";
+import { createFfish } from "@/lib/engine/ffish";
 
 const require = createRequire(import.meta.url);
 const RUN = process.env.RUN_LLM_TESTS === "1";
@@ -25,23 +25,32 @@ beforeAll(async () => {
 });
 
 describe.skipIf(!RUN)("LLM pipeline integration (hits OpenRouter)", () => {
-  it("generates a valid, engine-playable variant from a plain-English prompt", async () => {
-    const result = await generateText({
-      model: getModel(),
-      output: Output.object({ schema: generationSchema }),
-      system: VARIANT_SYSTEM_PROMPT,
-      prompt:
-        "Invent this chess variant: bishops are grasshoppers — they must jump over exactly one piece to move",
-    });
-    const generated = result.output;
+  it("generates an engine-playable variant from a plain-English prompt", async () => {
+    const result = await generateValidVariant(
+      ffish,
+      "bishops are grasshoppers — they must jump over exactly one piece to move",
+    );
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      console.log("Variant:", result.variant.spec.name, "\n" + result.variant.ini);
+    }
+  }, 180_000);
 
-    console.log("LLM produced:", JSON.stringify(generated, null, 2));
-
-    const ini = compileVariantIni(generated.spec);
-    console.log("Compiled INI:\n" + ini);
-
-    const section = variantSectionName(generated.spec.name);
-    const probe = loadAndProbeVariant(ffish, ini, section);
-    expect(probe).toEqual({ ok: true });
-  }, 120_000);
+  it("lays out a real 10x10 start position for a 10x10 request", async () => {
+    const result = await generateValidVariant(
+      ffish,
+      "a 10x10 board with a leaper piece that jumps two squares orthogonally or diagonally",
+    );
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      const { spec, ini } = result.variant;
+      console.log("Variant:", spec.name, "\n" + ini);
+      expect(spec.files).toBe(10);
+      expect(spec.ranks).toBe(10);
+      expect(spec.startFen).toBeTruthy();
+      if (spec.startFen) {
+        expect(boardDimsFromFen(spec.startFen)).toEqual({ files: 10, ranks: 10 });
+      }
+    }
+  }, 180_000);
 });

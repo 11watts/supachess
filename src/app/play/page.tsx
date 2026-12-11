@@ -126,9 +126,9 @@ function PlayInner() {
   return (
     <main className="mx-auto flex min-h-screen max-w-3xl flex-col items-center gap-5 p-8">
       <h1 className="text-2xl font-bold">{title}</h1>
-      {subtitle && <p className="text-center text-neutral-500">{subtitle}</p>}
+      {subtitle && <p className="text-center text-zinc-400">{subtitle}</p>}
       {selection.kind === "db" && selection.row.spec && (
-        <div className="rounded-lg border border-neutral-200 px-4 py-2 text-center text-xs text-neutral-500 dark:border-neutral-700">
+        <div className="rounded-lg border border-zinc-800 px-4 py-2 text-center text-xs text-zinc-400">
           <span className="font-medium">Custom rules active</span>
           {selection.row.spec.parent && selection.row.spec.parent !== "chess" && (
             <span> · based on {selection.row.spec.parent}</span>
@@ -148,10 +148,10 @@ function PlayInner() {
       )}
 
       <div className="flex w-full max-w-[560px] flex-col gap-2">
-        <label className="text-sm font-medium text-neutral-500">
+        <label className="text-sm font-medium text-zinc-400">
           Variant
           <select
-            className="mt-1 w-full rounded-lg border border-neutral-300 bg-transparent p-2 dark:border-neutral-700"
+            className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-900 p-2 text-zinc-100"
             value={selection.kind === "db" ? `db:${selection.row.id}` : `builtin:${selection.id}`}
             onChange={(e) => {
               const v = e.target.value;
@@ -182,7 +182,7 @@ function PlayInner() {
             </optgroup>
           </select>
         </label>
-        {notice && <p className="text-xs text-amber-600">{notice}</p>}
+        {notice && <p className="text-xs text-amber-400">{notice}</p>}
       </div>
 
       <div className="flex flex-wrap justify-center gap-2">
@@ -192,8 +192,8 @@ function PlayInner() {
             onClick={() => setMode(m.id)}
             className={`rounded-lg px-4 py-2 text-sm font-medium ${
               mode === m.id
-                ? "bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900"
-                : "border border-neutral-300 hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
+                ? "bg-amber-500 text-zinc-950"
+                : "border border-zinc-700 text-zinc-300 hover:bg-zinc-800"
             }`}
           >
             {m.label}

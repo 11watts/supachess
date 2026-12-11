@@ -1,12 +1,10 @@
-import { generateText, Output } from "ai";
 import { z } from "zod";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { FairyStockfish } from "ffish-es6";
 import { createClient } from "@/lib/supabase/server";
-import { generationSchema, getModel, VARIANT_SYSTEM_PROMPT } from "@/lib/llm";
-import { compileVariantIni, variantSectionName } from "@/lib/variant/ini";
-import { createFfish, loadAndProbeVariant } from "@/lib/engine/ffish";
+import { generateValidVariant } from "@/lib/variant/generate";
+import { createFfish } from "@/lib/engine/ffish";
 
 const DAILY_LIMIT = 10;
 
@@ -66,57 +64,30 @@ export async function POST(request: Request) {
 
   const ffish = await getServerFfish();
 
-  // Generate, compile, validate with the real engine — and give the model
-  // one chance to fix its own mistakes with the engine's error message.
-  let feedback: string | null = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    let generated;
-    try {
-      const result = await generateText({
-        model: getModel(),
-        output: Output.object({ schema: generationSchema }),
-        system: VARIANT_SYSTEM_PROMPT,
-        prompt:
-          `Invent this chess variant: ${body.data.prompt}` +
-          (feedback ? `\n\nYour previous attempt failed engine validation with: ${feedback}\nFix it.` : ""),
-      });
-      generated = result.output;
-    } catch (e) {
-      return Response.json(
-        { error: "generation failed", detail: e instanceof Error ? e.message : String(e) },
-        { status: 502 },
-      );
-    }
-
-    const { description, spec } = generated;
-    const ini = compileVariantIni(spec);
-    const section = variantSectionName(spec.name);
-    const probe = loadAndProbeVariant(ffish, ini, section);
-    if (!probe.ok) {
-      feedback = probe.error;
-      continue;
-    }
-
-    const { data, error } = await supabase
-      .from("variants")
-      .insert({
-        creator_id: user.id,
-        name: spec.name,
-        description,
-        spec,
-        ini,
-      })
-      .select("id")
-      .single();
-    if (error) {
-      return Response.json({ error: "failed to save variant", detail: error.message }, { status: 500 });
-    }
-
-    return Response.json({ id: data.id, name: spec.name, description, spec, ini });
+  const generated = await generateValidVariant(ffish, body.data.prompt);
+  if (!generated.ok) {
+    const status = generated.error === "generation failed" ? 502 : 422;
+    return Response.json(
+      { error: generated.error, detail: generated.detail },
+      { status },
+    );
   }
 
-  return Response.json(
-    { error: "the model could not produce a valid variant for that prompt", detail: feedback },
-    { status: 422 },
-  );
+  const { description, spec, ini } = generated.variant;
+  const { data, error } = await supabase
+    .from("variants")
+    .insert({
+      creator_id: user.id,
+      name: spec.name,
+      description,
+      spec,
+      ini,
+    })
+    .select("id")
+    .single();
+  if (error) {
+    return Response.json({ error: "failed to save variant", detail: error.message }, { status: 500 });
+  }
+
+  return Response.json({ id: data.id, name: spec.name, description, spec, ini });
 }
