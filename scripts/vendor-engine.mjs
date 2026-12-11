@@ -16,4 +16,10 @@ for (const file of ["stockfish.js", "stockfish.wasm", "stockfish.worker.js"]) {
   copyFileSync(join(src, file), join(dest, file));
 }
 
-console.log(`Vendored Fairy-Stockfish engine to ${dest}`);
+// The ffish rules library (move validation) is fetched from public/ too.
+copyFileSync(
+  join(root, "node_modules", "ffish-es6", "ffish.wasm"),
+  join(dest, "ffish.wasm"),
+);
+
+console.log(`Vendored Fairy-Stockfish engine and ffish to ${dest}`);
